@@ -29,26 +29,30 @@ export const RegimeEngineView: React.FC<RegimeEngineViewProps> = ({
   selectedDate,
   onSelectDate,
 }) => {
-  const selectedRegimeState = useMemo(() => {
-    return (
-      backtest.regimeHistory.find((r) => r.date === selectedDate) ??
-      backtest.regimeHistory[backtest.regimeHistory.length - 1]
-    );
-  }, [backtest.regimeHistory, selectedDate]);
+  const selectedSnapshotIdx = useMemo(() => {
+    return backtest.snapshots.findIndex((s) => s.date === selectedDate);
+  }, [backtest.snapshots, selectedDate]);
 
   const selectedSnapshot = useMemo(() => {
-    return (
-      backtest.snapshots.find((s) => s.date === selectedDate) ??
-      backtest.latestSnapshot
-    );
-  }, [backtest.snapshots, backtest.latestSnapshot, selectedDate]);
+    return selectedSnapshotIdx >= 0
+      ? backtest.snapshots[selectedSnapshotIdx]
+      : backtest.latestSnapshot;
+  }, [backtest.snapshots, backtest.latestSnapshot, selectedSnapshotIdx]);
+
+  // regimeHistory[i] holds the causal HMM state at infoEndIdx (month t-1) used to form snapshots[i] (holding month t)
+  const selectedRegimeState = useMemo(() => {
+    if (selectedSnapshotIdx >= 0 && selectedSnapshotIdx < backtest.regimeHistory.length) {
+      return backtest.regimeHistory[selectedSnapshotIdx];
+    }
+    return backtest.regimeHistory[backtest.regimeHistory.length - 1];
+  }, [backtest.regimeHistory, selectedSnapshotIdx]);
 
   const selectedMarketPoint = useMemo(() => {
     return (
-      marketData.find((m) => m.date === selectedDate) ??
+      marketData.find((m) => m.date === selectedRegimeState.date) ??
       marketData[marketData.length - 1]
     );
-  }, [marketData, selectedDate]);
+  }, [marketData, selectedRegimeState.date]);
 
   // Extract correlation sub-matrix (top 6 representative assets for crisp inspection)
   const sampleTickers = ['SPY', 'NVDA', 'MSFT', 'XOM', 'TLT', 'GLD'];
@@ -255,6 +259,7 @@ export const RegimeEngineView: React.FC<RegimeEngineViewProps> = ({
                   stroke="#15803d"
                   fill="#16a34a"
                   fillOpacity={0.68}
+                  isAnimationActive={false}
                 />
                 <Area
                   type="monotone"
@@ -264,6 +269,7 @@ export const RegimeEngineView: React.FC<RegimeEngineViewProps> = ({
                   stroke="#d97706"
                   fill="#f59e0b"
                   fillOpacity={0.62}
+                  isAnimationActive={false}
                 />
                 <Area
                   type="monotone"
@@ -273,6 +279,7 @@ export const RegimeEngineView: React.FC<RegimeEngineViewProps> = ({
                   stroke="#dc2626"
                   fill="#ef4444"
                   fillOpacity={0.72}
+                  isAnimationActive={false}
                 />
               </AreaChart>
             </ResponsiveContainer>
@@ -344,6 +351,7 @@ export const RegimeEngineView: React.FC<RegimeEngineViewProps> = ({
                   stroke="#0f172a"
                   strokeWidth={1.8}
                   dot={false}
+                  isAnimationActive={false}
                 />
                 <Line
                   yAxisId="right"
@@ -353,6 +361,7 @@ export const RegimeEngineView: React.FC<RegimeEngineViewProps> = ({
                   stroke="#1d4ed8"
                   strokeWidth={1.8}
                   dot={false}
+                  isAnimationActive={false}
                 />
               </ComposedChart>
             </ResponsiveContainer>
@@ -491,7 +500,7 @@ export const RegimeEngineView: React.FC<RegimeEngineViewProps> = ({
 
           <div className="pt-4 border-t border-slate-100">
             <h3 className="text-sm font-semibold text-slate-900">
-              Implied Equilibrium Prior Returns (Πₖ = δ Σₖ wₘₖₜ)
+              Implied Equilibrium Prior Returns (Πₖ = δ Σₖ w_prior · Causal 36m Inv-Vol)
             </h3>
             <div className="mt-3 grid grid-cols-2 sm:grid-cols-4 gap-x-6 gap-y-2.5 text-xs font-mono tabular-nums">
               {UNIVERSE.map((asset, idx) => (

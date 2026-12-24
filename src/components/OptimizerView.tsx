@@ -41,8 +41,13 @@ export const OptimizerView: React.FC<OptimizerViewProps> = ({
     );
   }, [backtest.snapshots, backtest.latestSnapshot, selectedDate]);
 
+  const causalScenarios = useMemo(() => {
+    const idx = marketData.findIndex((pt) => pt.date === snapshot.date);
+    const slice = idx > 0 ? marketData.slice(0, idx) : marketData;
+    return slice.map((pt) => TICKERS.map((tk) => pt.returns[tk]));
+  }, [marketData, snapshot.date]);
+
   const activeSolution = useMemo(() => {
-    const scenarios = marketData.map((pt) => TICKERS.map((tk) => pt.returns[tk]));
     if (!simulateStress) {
       return {
         weightsHybrid: snapshot.weightsHybrid,
@@ -57,14 +62,14 @@ export const OptimizerView: React.FC<OptimizerViewProps> = ({
     const wHybridStress = solveStressCVaR(
       snapshot.posteriorReturns,
       snapshot.posteriorCov,
-      scenarios,
+      causalScenarios,
       snapshot.weightsHybrid,
       config
     );
     const wQuantStress = solveStressCVaR(
       snapshot.priorReturns,
       snapshot.priorCov,
-      scenarios,
+      causalScenarios,
       snapshot.weightsQuantOnly,
       config
     );
@@ -72,7 +77,7 @@ export const OptimizerView: React.FC<OptimizerViewProps> = ({
       wHybridStress,
       snapshot.posteriorReturns,
       snapshot.posteriorCov,
-      scenarios
+      causalScenarios
     );
     return {
       weightsHybrid: wHybridStress,
@@ -82,7 +87,7 @@ export const OptimizerView: React.FC<OptimizerViewProps> = ({
       expectedVol: stats.expectedVol,
       cvar95: stats.cvar95,
     };
-  }, [snapshot, simulateStress, marketData, config]);
+  }, [snapshot, simulateStress, causalScenarios, config]);
 
   const returnShiftData = useMemo(() => {
     return UNIVERSE.map((asset, i) => ({
@@ -118,17 +123,16 @@ export const OptimizerView: React.FC<OptimizerViewProps> = ({
 
   const isStressObjective = activeSolution.objective.includes('CVaR');
 
-  // Also calculate pure MVO comparison for quick contrast
+  // Also calculate pure MVO comparison for quick contrast (using strictly causal scenarios)
   const mvoAltCVaR = useMemo(() => {
-    const scenarios = marketData.map((pt) => TICKERS.map((tk) => pt.returns[tk]));
     const wMvo = solveMeanVarianceWithTurnover(
       snapshot.posteriorReturns,
       snapshot.posteriorCov,
       snapshot.weightsHybrid,
       config
     );
-    return portfolioRiskStats(wMvo, snapshot.posteriorReturns, snapshot.posteriorCov, scenarios).cvar95;
-  }, [snapshot, marketData, config]);
+    return portfolioRiskStats(wMvo, snapshot.posteriorReturns, snapshot.posteriorCov, causalScenarios).cvar95;
+  }, [snapshot, causalScenarios, config]);
 
   return (
     <div className="space-y-8">
@@ -199,7 +203,7 @@ export const OptimizerView: React.FC<OptimizerViewProps> = ({
             <div className="mt-1 text-xs text-slate-500">
               {isStressObjective
                 ? `Equity cap ${(config.stressMaxEquityWeight * 100).toFixed(0)}% · TLT+GLD ≥ ${(config.stressDefensiveFloor * 100).toFixed(0)}%`
-                : `Equity cap ${(config.maxEquityWeight * 100).toFixed(0)}% · L1 turnover penalty`}
+                : `Equity cap ${(config.maxEquityWeight * 100).toFixed(0)}% · L1 penalty ${config.turnoverPenalty.toFixed(2)} · ${(config.rebalanceDeadband * 100).toFixed(0)}% deadband`}
             </div>
           </div>
 
@@ -283,8 +287,8 @@ export const OptimizerView: React.FC<OptimizerViewProps> = ({
                   formatter={(val: unknown, name: unknown) => [`${Number(val).toFixed(2)}%`, String(name)]}
                 />
                 <ReferenceLine y={0} stroke="#94a3b8" />
-                <Bar dataKey="prior" name="Prior Πₖ" fill="#cbd5e1" radius={[2, 2, 0, 0]} />
-                <Bar dataKey="posterior" name="Posterior μ_BL" fill="#1d4ed8" radius={[2, 2, 0, 0]} />
+                <Bar dataKey="prior" name="Prior Πₖ" fill="#cbd5e1" radius={[2, 2, 0, 0]} isAnimationActive={false} />
+                <Bar dataKey="posterior" name="Posterior μ_BL" fill="#1d4ed8" radius={[2, 2, 0, 0]} isAnimationActive={false} />
               </BarChart>
             </ResponsiveContainer>
           </div>
@@ -335,8 +339,8 @@ export const OptimizerView: React.FC<OptimizerViewProps> = ({
                   }}
                   formatter={(val: unknown, name: unknown) => [`${Number(val).toFixed(1)}%`, String(name)]}
                 />
-                <Bar dataKey="quantOnly" name="HMM Quant-Only" fill="#16a34a" radius={[2, 2, 0, 0]} />
-                <Bar dataKey="hybrid" name="Full Hybrid BL" fill="#1d4ed8" radius={[2, 2, 0, 0]} />
+                <Bar dataKey="quantOnly" name="HMM Quant-Only" fill="#16a34a" radius={[2, 2, 0, 0]} isAnimationActive={false} />
+                <Bar dataKey="hybrid" name="Full Hybrid BL" fill="#1d4ed8" radius={[2, 2, 0, 0]} isAnimationActive={false} />
               </BarChart>
             </ResponsiveContainer>
           </div>

@@ -10,3 +10,7 @@ pyarrow>=14.0,<16  # <16 keeps numpy 1.26 compat
 # Qualitative corpus (python/fetch_qualitative.py): FOMC + SEC EDGAR MD&A
 requests>=2.31
 beautifulsoup4>=4.12
+# Optional (free, local CPU FinBERT via ProsusAI/finbert; zero API keys):
+#   pip install --index-url https://download.pytorch.org/whl/cpu torch
+#   pip install transformers>=4.40
+# If omitted, fetch_qualitative.py falls back to the Loughran-McDonald lexicon.

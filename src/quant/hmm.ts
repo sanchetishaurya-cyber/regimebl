@@ -266,17 +266,122 @@ export function fitExpandingGaussianHMM(
   };
 }
 
+export interface CausalAssetSensitivities {
+  betas: number[]; // Rolling SPY beta per asset in TICKERS order
+  inflationSensitivities: number[]; // Rolling (GLD - TLT) beta proxy per asset
+}
+
 /**
- * Computes the regime-conditional covariance matrix Sigma_k and market-implied
- * equilibrium prior returns Pi_k = delta * Sigma_k * w_mkt using strictly historical
- * observations [0..endIdx] weighted by similarity to the current filtered regime state.
+ * Computes strictly causal equilibrium prior weights via trailing rolling
+ * inverse-volatility over [max(0, endIdx - windowMonths + 1) .. endIdx].
+ * Burn-in handling: falls back to 1/N when fewer than 6 observations exist
+ * (at backtest start 2020-01, endIdx=23 provides 24 full burn-in months).
+ * Eliminates ex-post 2026 market-cap weight leakage (e.g. NVDA=9% in 2020).
+ */
+export function computeCausalPriorWeights(
+  allPoints: MonthlyMarketPoint[],
+  endIdx: number,
+  windowMonths = 36
+): number[] {
+  const N = TICKERS.length;
+  const start = Math.max(0, endIdx - windowMonths + 1);
+  const windowPoints = allPoints.slice(start, endIdx + 1);
+  const T = windowPoints.length;
+  if (T < 6) {
+    return new Array(N).fill(1 / N);
+  }
+
+  const invVols = new Array(N).fill(0);
+  let sumInvVol = 0;
+  for (let i = 0; i < N; i++) {
+    const tk = TICKERS[i];
+    let mean = 0;
+    for (let t = 0; t < T; t++) mean += windowPoints[t].returns[tk] / T;
+    let varSum = 0;
+    for (let t = 0; t < T; t++) {
+      const d = windowPoints[t].returns[tk] - mean;
+      varSum += d * d;
+    }
+    const vol = Math.max(Math.sqrt(varSum / Math.max(1, T - 1)), 0.015);
+    invVols[i] = 1 / vol;
+    sumInvVol += invVols[i];
+  }
+
+  return sumInvVol > 1e-9 ? invVols.map((v) => v / sumInvVol) : new Array(N).fill(1 / N);
+}
+
+/**
+ * Computes strictly causal rolling SPY beta and (GLD - TLT) inflation-sensitivity
+ * proxy over [max(0, endIdx - windowMonths + 1) .. endIdx].
+ * Burn-in handling: shrinks linearly toward neutral priors (beta=1 for equities,
+ * 0 for defensives; inflation sensitivity=0) when T < 12 months.
+ */
+export function computeCausalAssetSensitivities(
+  allPoints: MonthlyMarketPoint[],
+  endIdx: number,
+  windowMonths = 36
+): CausalAssetSensitivities {
+  const N = TICKERS.length;
+  const start = Math.max(0, endIdx - windowMonths + 1);
+  const windowPoints = allPoints.slice(start, endIdx + 1);
+  const T = windowPoints.length;
+
+  const spyRets = windowPoints.map((p) => p.returns['SPY'] ?? 0);
+  const infRets = windowPoints.map((p) => (p.returns['GLD'] ?? 0) - (p.returns['TLT'] ?? 0));
+
+  const meanSpy = spyRets.reduce((s, x) => s + x, 0) / Math.max(1, T);
+  const meanInf = infRets.reduce((s, x) => s + x, 0) / Math.max(1, T);
+  const varSpy = spyRets.reduce((s, x) => s + (x - meanSpy) ** 2, 0) / Math.max(1, T - 1);
+  const varInf = infRets.reduce((s, x) => s + (x - meanInf) ** 2, 0) / Math.max(1, T - 1);
+
+  const shrinkW = Math.min(1, T / 12);
+  const betas: number[] = [];
+  const inflationSensitivities: number[] = [];
+
+  for (let i = 0; i < N; i++) {
+    const tk = TICKERS[i];
+    const asset = UNIVERSE[i];
+    const priorBeta = asset.role === 'defensive' ? 0 : 1;
+
+    if (T < 3) {
+      betas.push(priorBeta);
+      inflationSensitivities.push(0);
+      continue;
+    }
+
+    const r = windowPoints.map((p) => p.returns[tk] ?? 0);
+    const meanR = r.reduce((s, x) => s + x, 0) / T;
+    let covSpy = 0;
+    let covInf = 0;
+    for (let t = 0; t < T; t++) {
+      const dr = r[t] - meanR;
+      covSpy += dr * (spyRets[t] - meanSpy);
+      covInf += dr * (infRets[t] - meanInf);
+    }
+    covSpy /= Math.max(1, T - 1);
+    covInf /= Math.max(1, T - 1);
+
+    const rawBeta = varSpy > 1e-6 ? Math.max(-1.5, Math.min(2.5, covSpy / varSpy)) : priorBeta;
+    const rawInf = varInf > 1e-6 ? Math.max(-1.0, Math.min(1.0, covInf / varInf)) : 0;
+
+    betas.push(shrinkW * rawBeta + (1 - shrinkW) * priorBeta);
+    inflationSensitivities.push(shrinkW * rawInf);
+  }
+
+  return { betas, inflationSensitivities };
+}
+
+/**
+ * Computes the regime-conditional covariance matrix Sigma_k and equilibrium
+ * prior returns Pi_k = delta * Sigma_k * w_prior using strictly historical
+ * observations [0..endIdx] and causal rolling inverse-volatility prior weights.
  */
 export function computeRegimePrior(
   allPoints: MonthlyMarketPoint[],
   endIdx: number,
   filteredHistory: [number, number, number][],
   riskAversionDelta: number
-): { priorReturns: number[]; priorCov: number[][]; sampleWeights: number[] } {
+): { priorReturns: number[]; priorCov: number[][]; sampleWeights: number[]; priorWeights: number[] } {
   const windowPoints = allPoints.slice(0, endIdx + 1);
   const T = windowPoints.length;
   const currentProbs = filteredHistory[T - 1];
@@ -297,9 +402,9 @@ export function computeRegimePrior(
   const returnMatrix = windowPoints.map((pt) => TICKERS.map((tk) => pt.returns[tk]));
   const { cov } = weightedShrinkageCovariance(returnMatrix, sampleWeights, 12, 0.20);
 
-  // Market-implied equilibrium prior returns Pi_k = delta * Sigma_k * w_mkt
-  const wMkt = UNIVERSE.map((a) => a.mktWeight);
-  const priorReturns = matVecMul(cov, wMkt).map((v) => v * riskAversionDelta);
+  // Strictly causal rolling inverse-volatility prior weights (zero ex-post mktWeight leakage)
+  const priorWeights = computeCausalPriorWeights(allPoints, endIdx, 36);
+  const priorReturns = matVecMul(cov, priorWeights).map((v) => v * riskAversionDelta);
 
-  return { priorReturns, priorCov: cov, sampleWeights };
+  return { priorReturns, priorCov: cov, sampleWeights, priorWeights };
 }

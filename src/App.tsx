@@ -34,9 +34,9 @@ const NAV_ITEMS: Array<{
   { id: 'pipeline', label: 'Python Pipeline & Plan', breadcrumb: 'Python Pipeline & 17-Day Plan', icon: Layers },
 ];
 
-// v2: default corpus is now the cached FOMC/EDGAR corpus; v1 stored the
-// old hand-curated excerpts and must not override it.
-const DOCS_STORAGE_KEY = 'regimebl_custom_docs_v2';
+// v3: default corpus is now the Local FinBERT-scored FOMC/EDGAR corpus with fixed MD&A extraction;
+// older v1/v2 caches must not override it.
+const DOCS_STORAGE_KEY = 'regimebl_custom_docs_v3';
 const SCHEDULE_STORAGE_KEY = 'regimebl_schedule_v1';
 
 export default function App() {

@@ -61,7 +61,11 @@ export const AblationView: React.FC<AblationViewProps> = ({
               <span className="text-2xl font-semibold font-mono tabular-nums text-slate-900">
                 {fmtNum(hybridMetric.sharpe)}
               </span>
-              <span className="text-xs font-mono tabular-nums text-emerald-700">
+              <span
+                className={`text-xs font-mono tabular-nums ${
+                  hybridMetric.sharpe - spyMetric.sharpe >= 0 ? 'text-emerald-700' : 'text-red-700'
+                }`}
+              >
                 {hybridMetric.sharpe - spyMetric.sharpe >= 0 ? '+' : ''}
                 {fmtNum(hybridMetric.sharpe - spyMetric.sharpe)} vs SPY
               </span>
@@ -74,17 +78,21 @@ export const AblationView: React.FC<AblationViewProps> = ({
           <div className="p-5">
             <div className="text-xs font-medium text-slate-500">Information Ratio vs. Quant-Only</div>
             <div className="mt-1.5 flex items-baseline gap-2.5">
-              <span className="text-2xl font-semibold font-mono tabular-nums text-blue-700">
+              <span
+                className={`text-2xl font-semibold font-mono tabular-nums ${
+                  (hybridMetric.informationRatioVsQuant ?? 0) >= 0 ? 'text-blue-700' : 'text-amber-700'
+                }`}
+              >
                 {hybridMetric.informationRatioVsQuant !== null
                   ? `${hybridMetric.informationRatioVsQuant >= 0 ? '+' : ''}${fmtNum(hybridMetric.informationRatioVsQuant)}`
                   : '—'}
               </span>
               <span className="text-xs font-mono tabular-nums text-slate-500">
-                Qual BL increment
+                FinBERT BL active increment
               </span>
             </div>
             <div className="mt-1 text-xs text-slate-500">
-              HMM Quant Sharpe {fmtNum(quantMetric.sharpe)} · {config.transactionCostBps} bps cost
+              HMM Quant Sharpe {fmtNum(quantMetric.sharpe)} · {config.transactionCostBps} bps/side
             </div>
           </div>
 
@@ -94,7 +102,11 @@ export const AblationView: React.FC<AblationViewProps> = ({
               <span className="text-2xl font-semibold font-mono tabular-nums text-slate-900">
                 {fmtPct(hybridMetric.maxDrawdown)}
               </span>
-              <span className="text-xs font-mono tabular-nums text-emerald-700">
+              <span
+                className={`text-xs font-mono tabular-nums ${
+                  hybridMetric.maxDrawdown >= spyMetric.maxDrawdown ? 'text-emerald-700' : 'text-red-700'
+                }`}
+              >
                 vs {fmtPct(spyMetric.maxDrawdown)} SPY
               </span>
             </div>
@@ -114,8 +126,32 @@ export const AblationView: React.FC<AblationViewProps> = ({
               </span>
             </div>
             <div className="mt-1 text-xs text-slate-500">
-              Monthly rebalance · 13-asset hybrid universe
+              Drifted weights · {(config.rebalanceDeadband * 100).toFixed(0)}% no-trade band
             </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Honest Empirical Finding & Methodological Rigor Callout */}
+      <section className="bg-slate-900 text-slate-100 border border-slate-800 rounded-lg px-5 py-4 text-xs leading-relaxed">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div className="space-y-1">
+            <div className="font-semibold text-white">
+              Honest Empirical Finding — Point-in-Time Rigor Over Hindsight Curves
+            </div>
+            <p className="text-slate-300">
+              Under strictly causal expanding-window HMM, causal 36m inverse-vol prior weights &amp; betas, drifted-weight turnover ({config.transactionCostBps} bps/side), and 16:00 ET SEC EDGAR acceptance cutoffs, real FinBERT FOMC + MD&amp;A views do <strong className="text-white">not</strong> outperform HMM Quant-Only net of costs (IR{' '}
+              <span className="font-mono text-amber-300">
+                {hybridMetric.informationRatioVsQuant !== null
+                  ? `${hybridMetric.informationRatioVsQuant >= 0 ? '+' : ''}${fmtNum(hybridMetric.informationRatioVsQuant)}`
+                  : '—'}
+              </span>
+              ). Disagreement-driven Ω shrinkage keeps active drag small while HMM CVaR switching cuts volatility ({fmtPct(hybridMetric.annualizedVol)} vs {fmtPct(spyMetric.annualizedVol)} SPY) and drawdown ({fmtPct(hybridMetric.maxDrawdown)} vs {fmtPct(spyMetric.maxDrawdown)} SPY).
+            </p>
+          </div>
+          <div className="shrink-0 font-mono text-[11px] text-slate-300 bg-slate-800/80 border border-slate-700 rounded-md px-3 py-2">
+            <div>Zero paid APIs · Local ProsusAI/finbert</div>
+            <div className="text-slate-400">Educational research only · Not financial advice</div>
           </div>
         </div>
       </section>
@@ -129,7 +165,7 @@ export const AblationView: React.FC<AblationViewProps> = ({
                 Walk-Forward Ablation Backtest (2020–2026)
               </h2>
               <p className="mt-0.5 text-xs text-slate-500">
-                Expanding-window HMM · Strict filing-date causality · Net of {config.transactionCostBps} bps round-trip costs
+                Expanding-window HMM · Causal rolling priors · 16:00 ET filing cutoff · Net of {config.transactionCostBps} bps/side ({config.transactionCostBps * 2} bps round-trip)
               </p>
             </div>
 
@@ -405,7 +441,7 @@ export const AblationView: React.FC<AblationViewProps> = ({
           <div className="flex items-center justify-between pb-4 border-b border-slate-100">
             <div>
               <h3 className="text-sm font-semibold text-slate-900">Ablation Controls</h3>
-              <p className="text-xs text-slate-500 mt-0.5">Recomputes full 84-month walk-forward</p>
+              <p className="text-xs text-slate-500 mt-0.5">Recomputes full {backtest.series.length}-month walk-forward</p>
             </div>
             <button
               type="button"
@@ -492,6 +528,29 @@ export const AblationView: React.FC<AblationViewProps> = ({
 
             <div>
               <div className="flex justify-between text-xs mb-1.5">
+                <label htmlFor="deadband" className="font-medium text-slate-700">
+                  No-Trade Band (L1 Deadband)
+                </label>
+                <span className="font-mono tabular-nums text-slate-900">
+                  {(config.rebalanceDeadband * 100).toFixed(0)}%
+                </span>
+              </div>
+              <input
+                id="deadband"
+                type="range"
+                min={0}
+                max={0.08}
+                step={0.01}
+                value={config.rebalanceDeadband}
+                onChange={(e) =>
+                  onConfigChange({ ...config, rebalanceDeadband: Number(e.target.value) })
+                }
+                className="w-full accent-blue-700 cursor-pointer"
+              />
+            </div>
+
+            <div>
+              <div className="flex justify-between text-xs mb-1.5">
                 <label htmlFor="bl-tau" className="font-medium text-slate-700">
                   Black-Litterman Prior Scaling (τ)
                 </label>
@@ -511,6 +570,29 @@ export const AblationView: React.FC<AblationViewProps> = ({
               />
             </div>
 
+            <div>
+              <div className="flex justify-between text-xs mb-1.5">
+                <label htmlFor="view-alpha" className="font-medium text-slate-700">
+                  View Alpha Scale (Max Annual Tilt)
+                </label>
+                <span className="font-mono tabular-nums text-slate-900">
+                  ±{(config.viewAlphaScale * 100).toFixed(1)}%
+                </span>
+              </div>
+              <input
+                id="view-alpha"
+                type="range"
+                min={0.01}
+                max={0.05}
+                step={0.005}
+                value={config.viewAlphaScale}
+                onChange={(e) =>
+                  onConfigChange({ ...config, viewAlphaScale: Number(e.target.value) })
+                }
+                className="w-full accent-blue-700 cursor-pointer"
+              />
+            </div>
+
             <div className="pt-3 border-t border-slate-100">
               <div className="text-xs font-medium text-slate-700 mb-2.5">
                 Active Qualitative Streams (Ablation Switches)
@@ -518,7 +600,7 @@ export const AblationView: React.FC<AblationViewProps> = ({
               <div className="space-y-2">
                 {(
                   [
-                    ['enableMacroStream', 'Macroeconomic (FOMC & Beige Book)'],
+                    ['enableMacroStream', 'Macroeconomic (FOMC Statements)'],
                     ['enableLeadershipStream', 'Leadership (SEC EDGAR 10-K/10-Q MD&A)'],
                     ['enableAnalystStream', 'Analysts (dropped: no free point-in-time source)'],
                   ] as const
@@ -552,7 +634,7 @@ export const AblationView: React.FC<AblationViewProps> = ({
               4-Way Model Ablation Matrix (2020-01 to 2026-11, real data)
             </h3>
             <p className="text-xs text-slate-500 mt-0.5">
-              Same 13-asset hybrid universe (10 US equities + SPY/TLT/GLD) · Monthly rebalancing · Net of {config.transactionCostBps} bps costs
+              13-asset universe · Causal 36m inverse-vol prior · Drifted-weight turnover · {config.transactionCostBps} bps/side ({config.transactionCostBps * 2} bps round-trip) · {(config.rebalanceDeadband * 100).toFixed(0)}% deadband
             </p>
           </div>
           <span className="text-xs font-mono tabular-nums text-slate-500">

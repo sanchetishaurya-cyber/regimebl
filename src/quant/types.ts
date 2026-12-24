@@ -18,6 +18,7 @@ export interface MonthlyMarketPoint {
   date: string; // YYYY-MM
   year: number;
   month: number;
+  monthEndTradingDay?: string; // Actual last trading day of the month (YYYY-MM-DD)
   returns: Record<string, number>; // Monthly simple returns per ticker
   vix: number; // End-of-month VIX level
   yieldSpread10Y2Y: number; // FRED T10Y2Y in percentage points
@@ -35,16 +36,23 @@ export interface QualitativeDocument {
   ticker: string; // Target ticker or "MACRO"
   periodEndDate: string; // Accounting / reference period end (e.g. 2024-03-31)
   filingDate: string; // Strict point-in-time publication / EDGAR filing date (e.g. 2024-05-03)
+  acceptanceDateTime?: string; // SEC EDGAR UTC acceptance timestamp (ISO-8601) for 16:00 ET close cutoff
   headline: string;
   excerpt: string;
   sentimentScore: number; // -1.0 (very bearish/hawkish) to +1.0 (very bullish/dovish)
   confidence: number; // 0.1 to 1.0
   hedgingIndex: number; // 0.0 (decisive) to 1.0 (heavy hedging / uncertainty language)
   citedPhrases: string[];
-  scorerMethod: 'Cached FinBERT' | 'Gemini Structured JSON' | 'Loughran-McDonald Lexicon';
+  scorerMethod: 'Cached FinBERT' | 'Local FinBERT (ProsusAI/finbert)' | 'Gemini Structured JSON' | 'Loughran-McDonald Lexicon';
   sourceUrl?: string; // public source URL (federalreserve.gov / SEC EDGAR)
   accession?: string; // EDGAR accession number, leadership docs only
-  rawSentimentScore?: number; // pre-demeaning lexicon tone, leadership docs only
+  rawSentimentScore?: number; // pre-demeaning tone score
+  finbertProbs?: {
+    pos: number;
+    neg: number;
+    neu: number;
+    chunks: number;
+  };
 }
 
 export interface QualitativeViewRow {
@@ -85,7 +93,7 @@ export interface BlackLittermanSnapshot {
   weightsQuantOnly: number[];
   weightsHybrid: number[];
   weightsStaticMVO: number[];
-  objectiveUsed: 'Max Sharpe (MVO + Turnover Penalty)' | 'Min 95% CVaR (Defensive Floor)';
+  objectiveUsed: 'Mean-Variance Utility (MVO + Turnover Penalty)' | 'Min 95% CVaR (Defensive Floor)';
   portfolioExpectedReturn: number;
   portfolioExpectedVol: number;
   portfolioCVaR95: number;
@@ -133,12 +141,14 @@ export interface ModelConfig {
   riskAversionDelta: number; // Default 2.5
   tau: number; // Default 0.05
   disagreementScaleLambda: number; // How aggressively disagreement inflates Omega (default 4.5)
-  transactionCostBps: number; // Default 12 bps
-  turnoverPenalty: number; // Default 0.15
+  viewAlphaScale: number; // Annualized single-stock view tilt scale at compositeScore=+/-1 (default 0.030)
+  transactionCostBps: number; // Default 12 bps per side (24 bps round-trip)
+  turnoverPenalty: number; // Default 0.35
+  rebalanceDeadband: number; // One-way L1 turnover no-trade band (default 0.03 = 3%)
   maxEquityWeight: number; // Default 0.20 (20%)
   stressMaxEquityWeight: number; // Default 0.10 (10%)
-  stressDefensiveFloor: number; // Minimum TLT + GLD weight in Stress regime (default 0.40)
-  stressThresholdProb: number; // P(Stress) threshold to switch to CVaR mode (default 0.45)
+  stressDefensiveFloor: number; // Minimum TLT + GLD weight in Stress regime (default 0.42)
+  stressThresholdProb: number; // P(Stress) threshold to switch to CVaR mode (default 0.42)
   enableMacroStream: boolean;
   enableLeadershipStream: boolean;
   enableAnalystStream: boolean;

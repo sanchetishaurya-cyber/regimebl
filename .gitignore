@@ -1,0 +1,18 @@
+# Dependencies & build output
+node_modules/
+dist/
+# Lockfile ignored to keep local diff focused; remove this line if you prefer committing bun.lock
+bun.lock
+
+# Python environments & caches
+.venv/
+__pycache__/
+*.py[cod]
+
+# Local raw download caches (regenerable via python/ scripts)
+data/raw/
+data/qualitative_cache/
+
+# Local secrets / environment variables
+.env
+.env.local

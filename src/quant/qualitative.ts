@@ -73,25 +73,52 @@ function monthsBetween(earlierYYYYMMDD: string, laterYYYYMM: string): number {
   return (y2 - y1) * 12 + (m2 - m1);
 }
 
+const ET_FORMATTER = new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'America/New_York',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+  hour: '2-digit',
+  minute: '2-digit',
+  hour12: false,
+});
+
+function isUnavailableAtMarketClose(acceptanceDateTime: string, cutoffYYYYMMDD: string): boolean {
+  const dt = new Date(acceptanceDateTime);
+  if (Number.isNaN(dt.getTime())) return false;
+  const parts = ET_FORMATTER.formatToParts(dt);
+  const get = (type: string) => parts.find((p) => p.type === type)?.value ?? '';
+  const etDate = `${get('year')}-${get('month')}-${get('day')}`;
+  const etHour = Number(get('hour')) % 24;
+  if (etDate > cutoffYYYYMMDD) return true;
+  if (etDate === cutoffYYYYMMDD && etHour >= 16) return true;
+  return false;
+}
+
 /**
  * Strictly point-in-time document filter:
- * Includes ONLY documents whose filingDate <= rebalanceDate end-of-month,
- * within a 9-month freshness window so stale filings decay naturally.
+ * Includes ONLY documents available by the 16:00 ET market close on the rebalance
+ * cutoff date (monthEndTradingDay when provided, else YYYY-MM-31), within a
+ * 4-month (Macro) / 6-month (Leadership & Analyst) freshness window.
  */
 export function getActiveDocumentsAtDate(
   documents: QualitativeDocument[],
   rebalanceDateYYYYMM: string,
-  config: ModelConfig
+  config: ModelConfig,
+  rebalanceCutoffDateYYYYMMDD?: string
 ): QualitativeDocument[] {
   const allowedStreams = new Set<QualitativeStream>();
   if (config.enableMacroStream) allowedStreams.add('Macro');
   if (config.enableLeadershipStream) allowedStreams.add('Leadership');
   if (config.enableAnalystStream) allowedStreams.add('Analyst');
 
-  const cutoff = `${rebalanceDateYYYYMM}-31`;
+  const cutoff = rebalanceCutoffDateYYYYMMDD ?? `${rebalanceDateYYYYMM}-31`;
   return documents.filter((doc) => {
     if (!allowedStreams.has(doc.stream)) return false;
     if (doc.filingDate > cutoff) return false; // ZERO LOOK-AHEAD BIAS
+    if (doc.acceptanceDateTime && isUnavailableAtMarketClose(doc.acceptanceDateTime, cutoff)) {
+      return false; // Exclude post-16:00 ET filings on rebalance close day
+    }
     const ageMonths = monthsBetween(doc.filingDate, rebalanceDateYYYYMM);
     const maxAge = doc.stream === 'Macro' ? 4 : 6;
     return ageMonths >= 0 && ageMonths <= maxAge;
@@ -113,22 +140,33 @@ export function buildQualitativeViews(
   rebalanceDateYYYYMM: string,
   priorReturns: number[],
   priorCov: number[][],
-  config: ModelConfig
+  config: ModelConfig,
+  rebalanceCutoffDateYYYYMMDD?: string,
+  causalSensitivities?: { betas: number[]; inflationSensitivities: number[] }
 ): QualitativeViewRow[] {
-  const activeDocs = getActiveDocumentsAtDate(documents, rebalanceDateYYYYMM, config);
+  const activeDocs = getActiveDocumentsAtDate(
+    documents,
+    rebalanceDateYYYYMM,
+    config,
+    rebalanceCutoffDateYYYYMMDD
+  );
   if (activeDocs.length === 0) return [];
 
   const views: QualitativeViewRow[] = [];
   const N = TICKERS.length;
+  const stockAlphaScale = config.viewAlphaScale;
+  const macroAlphaScale = stockAlphaScale * (0.040 / 0.048);
 
   // 1. Macroeconomic View Row (FOMC / Beige Book -> Growth vs Defensive Relative Tilt)
   const macroDocs = activeDocs.filter((d) => d.stream === 'Macro');
+  let decayedMacroScore = 0;
   if (macroDocs.length > 0) {
     // Take most recent macro statement
     const sortedMacro = [...macroDocs].sort((a, b) => b.filingDate.localeCompare(a.filingDate));
     const latestMacro = sortedMacro[0];
     const ageDecay = Math.exp(-0.14 * monthsBetween(latestMacro.filingDate, rebalanceDateYYYYMM));
     const score = latestMacro.sentimentScore * ageDecay;
+    decayedMacroScore = score;
 
     // Relative macro tilt vector P_macro: long pro-cyclical equities, short/long defensive TLT/GLD
     const weights = new Array(N).fill(0);
@@ -144,8 +182,7 @@ export function buildQualitativeViews(
     }
 
     const priorViewReturn = weights.reduce((s, w, i) => s + w * priorReturns[i], 0);
-    // Annualized view tilt bounded at +/- 4.0% relative spread
-    const expectedExcessReturnQ = priorViewReturn + score * 0.040;
+    const expectedExcessReturnQ = priorViewReturn + score * macroAlphaScale;
 
     // Macro disagreement combines hedging index + inverse confidence
     const disagreement = Number(
@@ -153,7 +190,8 @@ export function buildQualitativeViews(
     );
     const viewVar = Math.max(quadForm(weights, priorCov), 0.0025);
     const baseOmega = config.tau * viewVar;
-    const omegaVariance = baseOmega * (0.45 + config.disagreementScaleLambda * disagreement);
+    // Canonical He-Litterman baseline: Omega_ii = tau * (P Sigma P^T) * (1 + lambda * disagreement)
+    const omegaVariance = baseOmega * (1.0 + config.disagreementScaleLambda * disagreement);
     const shrinkageWeight = baseOmega / (baseOmega + omegaVariance);
 
     views.push({
@@ -173,11 +211,8 @@ export function buildQualitativeViews(
     });
   }
 
-  // 2. Single-Stock Views fusing Leadership (SEC MD&A) + Analyst Streams + Macro Sector Context
-  const macroBias =
-    macroDocs.length > 0
-      ? [...macroDocs].sort((a, b) => b.filingDate.localeCompare(a.filingDate))[0].sentimentScore
-      : 0;
+  // 2. Single-Stock Views fusing Leadership (SEC MD&A) + Analyst Streams + Age-Decayed Macro Context
+  const macroBias = decayedMacroScore;
 
   for (let i = 0; i < N; i++) {
     const ticker = TICKERS[i];
@@ -204,10 +239,14 @@ export function buildQualitativeViews(
       ? analystDoc.sentimentScore * Math.exp(-0.16 * monthsBetween(analystDoc.filingDate, rebalanceDateYYYYMM))
       : null;
 
-    // Macro alignment score for this stock (e.g., XOM benefits from hawkish inflation shock, NVDA from dovish growth)
+    // Strictly causal rolling beta & (GLD-TLT) inflation sensitivity proxy when provided
+    const beta = causalSensitivities ? causalSensitivities.betas[i] : asset.beta;
+    const inflSens = causalSensitivities
+      ? causalSensitivities.inflationSensitivities[i]
+      : asset.inflationSensitivity;
     const stockMacroScore =
       macroDocs.length > 0
-        ? Math.max(-1, Math.min(1, macroBias * (0.65 * asset.beta - 0.45 * asset.inflationSensitivity)))
+        ? Math.max(-1, Math.min(1, macroBias * (0.65 * beta - 0.45 * inflSens)))
         : null;
 
     const available: number[] = [];
@@ -246,13 +285,13 @@ export function buildQualitativeViews(
     const weights = new Array(N).fill(0);
     weights[i] = 1;
 
-    // View Q_i anchored around regime prior Pi_k[i] +/- institutional alpha view (+/- 4.8% annualized)
-    const expectedExcessReturnQ = priorReturns[i] + compositeScore * 0.048;
+    // View Q_i anchored around regime prior Pi_k[i] +/- calibrated annualized view tilt
+    const expectedExcessReturnQ = priorReturns[i] + compositeScore * stockAlphaScale;
 
     const viewVar = Math.max(priorCov[i][i], 0.005);
     const baseOmega = config.tau * viewVar;
-    // Key econometric property: high disagreement inflates Omega nonlinearly -> automatic shrinkage to Pi_k
-    const omegaVariance = baseOmega * (0.35 + config.disagreementScaleLambda * (disagreement + disagreement * disagreement));
+    // Canonical He-Litterman baseline (1.0) inflated nonlinearly by disagreement -> automatic shrinkage to Pi_k
+    const omegaVariance = baseOmega * (1.0 + config.disagreementScaleLambda * (disagreement + disagreement * disagreement));
     const shrinkageWeight = baseOmega / (baseOmega + omegaVariance);
 
     views.push({

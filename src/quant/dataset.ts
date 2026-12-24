@@ -722,9 +722,10 @@ export const LEGACY_HAND_CURATED_CORPUS: QualitativeDocument[] = [
  * Default qualitative corpus: cached, filing-date-timestamped public
  * documents built by python/fetch_qualitative.py -- every FOMC statement
  * and every 10-K/10-Q MD&A for the 10 equity tickers, 2019-01..2026-11,
- * scored with a Loughran-McDonald-style lexicon fallback (not FinBERT),
- * point-in-time expanding-demeaned. Analyst stream dropped (no free
- * point-in-time source). See data/qualitative_corpus.json meta + README.
+ * scored locally with free open-source ProsusAI/finbert (with fixed
+ * Loughran-McDonald-style lexicon fallback), point-in-time expanding-demeaned.
+ * Analyst stream dropped (no free point-in-time source).
+ * See data/qualitative_corpus.json meta + README.
  */
 export const INITIAL_QUALITATIVE_CORPUS: QualitativeDocument[] =
   qualitativeCorpus as unknown as QualitativeDocument[];

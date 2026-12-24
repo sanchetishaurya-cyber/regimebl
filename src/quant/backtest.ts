@@ -1,6 +1,10 @@
 import { computeBlackLittermanPosterior } from './blackLitterman.ts';
-import { TICKERS, UNIVERSE } from './dataset.ts';
-import { computeRegimePrior, fitExpandingGaussianHMM } from './hmm.ts';
+import { TICKERS } from './dataset.ts';
+import {
+  computeCausalAssetSensitivities,
+  computeRegimePrior,
+  fitExpandingGaussianHMM,
+} from './hmm.ts';
 import { dot, weightedShrinkageCovariance } from './linalg.ts';
 import {
   portfolioRiskStats,
@@ -23,8 +27,10 @@ export const DEFAULT_MODEL_CONFIG: ModelConfig = {
   riskAversionDelta: 2.5,
   tau: 0.05,
   disagreementScaleLambda: 4.5,
+  viewAlphaScale: 0.030,
   transactionCostBps: 12,
-  turnoverPenalty: 0.18,
+  turnoverPenalty: 0.35,
+  rebalanceDeadband: 0.03,
   maxEquityWeight: 0.20,
   stressMaxEquityWeight: 0.10,
   stressDefensiveFloor: 0.42,
@@ -38,6 +44,33 @@ function l1Turnover(prev: number[], next: number[]): number {
   let sum = 0;
   for (let i = 0; i < prev.length; i++) sum += Math.abs(next[i] - prev[i]);
   return 0.5 * sum; // One-way turnover fraction
+}
+
+function driftWeights(weights: number[], returns: number[]): number[] {
+  const grown = weights.map((w, i) => w * (1 + returns[i]));
+  const total = grown.reduce((s, x) => s + x, 0);
+  return total > 1e-9 ? grown.map((x) => x / total) : [...weights];
+}
+
+/**
+ * Applies a portfolio-level L1 one-way turnover no-trade band.
+ * Skips small jitter rebalances below `deadband`, unless a stress-regime
+ * defensive floor requires trading immediately to meet the floor.
+ */
+function applyNoTradeBand(
+  prevDrifted: number[],
+  target: number[],
+  deadband: number,
+  mustEnforceDefensiveFloor = false,
+  defensiveIndices: number[] = [],
+  defensiveFloor = 0
+): number[] {
+  if (deadband <= 0) return target;
+  if (mustEnforceDefensiveFloor && defensiveIndices.length > 0) {
+    const prevDef = defensiveIndices.reduce((s, idx) => s + prevDrifted[idx], 0);
+    if (prevDef < defensiveFloor - 1e-4) return target;
+  }
+  return l1Turnover(prevDrifted, target) < deadband ? [...prevDrifted] : target;
 }
 
 function computeStrategyMetrics(
@@ -114,9 +147,9 @@ function computeStrategyMetrics(
  *
  * Causality guarantee:
  *   At rebalance step t (end of month t-1 -> holding month t):
- *   - HMM is trained strictly on market observations [0 .. t-1]
- *   - Qualitative corpus filters strictly on filingDate <= date[t-1]
- *   - Portfolio weights w_{t-1} earn realized returns of month t minus transaction costs.
+ *   - HMM, rolling inverse-vol prior weights, and rolling betas/inflation proxies use strictly [0 .. t-1]
+ *   - Qualitative corpus filters strictly on filingDate <= monthEndTradingDay[t-1] and < 16:00 ET
+ *   - Portfolio weights w_{t-1} earn realized returns of month t minus transaction costs on drifted turnover.
  */
 export function runWalkForwardAblation(
   marketData: MonthlyMarketPoint[],
@@ -125,18 +158,23 @@ export function runWalkForwardAblation(
 ): BacktestOutput {
   const N = TICKERS.length;
   const equalWeights = new Array(N).fill(1 / N);
-  const mktWeights = UNIVERSE.map((a) => a.mktWeight);
   const spyIdx = TICKERS.indexOf('SPY');
   const tltIdx = TICKERS.indexOf('TLT');
   const gldIdx = TICKERS.indexOf('GLD');
+  const defensiveIndices = [tltIdx, gldIdx].filter((i) => i >= 0);
 
   // Start backtest at 2020-01 (index 24), using 2018-01..2019-12 as initial expanding burn-in
   const startIdx = marketData.findIndex((p) => p.date === '2020-01');
-  const costRate = (config.transactionCostBps / 10000) * 2; // round-trip bps on one-way turnover
+  if (startIdx <= 0) {
+    throw new Error('Market dataset must include burn-in observations prior to 2020-01.');
+  }
+  const costRate = (config.transactionCostBps / 10000) * 2; // 2 * one-way bps on one-way turnover (= round-trip cost on traded notional)
 
-  let wStatic = [...mktWeights];
-  let wQuant = [...mktWeights];
-  let wHybrid = [...mktWeights];
+  // All rebalanced strategies start from identical neutral 1/N holdings at 2020-01 (no ex-post weights)
+  let wEq = [...equalWeights];
+  let wStatic = [...equalWeights];
+  let wQuant = [...equalWeights];
+  let wHybrid = [...equalWeights];
 
   let wealthSpy = 1;
   let wealthEq = 1;
@@ -166,7 +204,8 @@ export function runWalkForwardAblation(
 
   for (let t = startIdx; t < marketData.length; t++) {
     const infoEndIdx = t - 1; // Strictly causal information set available BEFORE month t
-    const infoDate = marketData[infoEndIdx].date;
+    const infoPoint = marketData[infoEndIdx];
+    const infoDate = infoPoint.date;
     const realizedPoint = marketData[t];
     const realizedVec = TICKERS.map((tk) => realizedPoint.returns[tk]);
 
@@ -174,13 +213,14 @@ export function runWalkForwardAblation(
     const hmm = fitExpandingGaussianHMM(marketData, infoEndIdx, 10);
     regimeHistory.push(hmm.state);
 
-    // 2. Regime-Conditional Covariance Sigma_k & Prior Returns Pi_k
+    // 2. Regime-Conditional Covariance Sigma_k & Causal Equilibrium Prior Pi_k
     const { priorReturns, priorCov } = computeRegimePrior(
       marketData,
       infoEndIdx,
       hmm.filteredHistory,
       config.riskAversionDelta
     );
+    const causalSens = computeCausalAssetSensitivities(marketData, infoEndIdx, 36);
 
     // Unconditional rolling sample moments for Static MVO baseline
     const histReturns = marketData
@@ -189,8 +229,16 @@ export function runWalkForwardAblation(
     const uniformWeights = new Array(histReturns.length).fill(1);
     const staticEst = weightedShrinkageCovariance(histReturns, uniformWeights, 12, 0.25);
 
-    // 3. Qualitative NLP View Engine (Point-in-Time Filing-Date Filtered)
-    const views = buildQualitativeViews(documents, infoDate, priorReturns, priorCov, config);
+    // 3. Qualitative NLP View Engine (Point-in-Time Filing-Date + 16:00 ET Cutoff + Causal Betas)
+    const views = buildQualitativeViews(
+      documents,
+      infoDate,
+      priorReturns,
+      priorCov,
+      config,
+      infoPoint.monthEndTradingDay,
+      causalSens
+    );
 
     // 4. Black-Litterman Posterior (mu_BL, Sigma_BL)
     const bl = computeBlackLittermanPosterior(priorReturns, priorCov, views, config.tau);
@@ -201,30 +249,48 @@ export function runWalkForwardAblation(
       hmm.state.dominantIndex === 2;
 
     // Strategy 2: Static MVO (always unconditional mean-variance)
-    const nextStatic = solveMeanVarianceWithTurnover(
+    const rawStatic = solveMeanVarianceWithTurnover(
       staticEst.mean,
       staticEst.cov,
       wStatic,
       config
     );
+    const nextStatic = applyNoTradeBand(wStatic, rawStatic, config.rebalanceDeadband);
 
     // Strategy 3: HMM Quant-Only (Regime Sigma_k, Pi_k + Stress CVaR switching, zero qualitative views)
-    const nextQuant = isStress
+    const rawQuant = isStress
       ? solveStressCVaR(priorReturns, priorCov, histReturns, wQuant, config)
       : solveMeanVarianceWithTurnover(priorReturns, priorCov, wQuant, config);
+    const nextQuant = applyNoTradeBand(
+      wQuant,
+      rawQuant,
+      config.rebalanceDeadband,
+      isStress,
+      defensiveIndices,
+      config.stressDefensiveFloor
+    );
 
     // Strategy 4: Full Hybrid (HMM + Qual BL + Disagreement->Omega + Stress CVaR switching)
-    const nextHybrid = isStress
+    const rawHybrid = isStress
       ? solveStressCVaR(bl.posteriorReturns, bl.posteriorCov, histReturns, wHybrid, config)
       : solveMeanVarianceWithTurnover(bl.posteriorReturns, bl.posteriorCov, wHybrid, config);
+    const nextHybrid = applyNoTradeBand(
+      wHybrid,
+      rawHybrid,
+      config.rebalanceDeadband,
+      isStress,
+      defensiveIndices,
+      config.stressDefensiveFloor
+    );
 
-    // Turnover & Net Monthly Returns (applying transaction costs at rebalance)
+    // Turnover & Net Monthly Returns (measured against drifted pre-rebalance holdings)
+    const tEq = l1Turnover(wEq, equalWeights);
     const tStatic = l1Turnover(wStatic, nextStatic);
     const tQuant = l1Turnover(wQuant, nextQuant);
     const tHybrid = l1Turnover(wHybrid, nextHybrid);
 
     const rSpy = realizedVec[spyIdx];
-    const rEq = dot(equalWeights, realizedVec) - 0.015 * costRate;
+    const rEq = dot(equalWeights, realizedVec) - tEq * costRate;
     const rStatic = dot(nextStatic, realizedVec) - tStatic * costRate;
     const rQuant = dot(nextQuant, realizedVec) - tQuant * costRate;
     const rHybrid = dot(nextHybrid, realizedVec) - tHybrid * costRate;
@@ -236,7 +302,7 @@ export function runWalkForwardAblation(
     retHybrid.push(rHybrid);
 
     turnSpy.push(0);
-    turnEq.push(0.015);
+    turnEq.push(tEq);
     turnStatic.push(tStatic);
     turnQuant.push(tQuant);
     turnHybrid.push(tHybrid);
@@ -297,15 +363,17 @@ export function runWalkForwardAblation(
       weightsStaticMVO: nextStatic,
       objectiveUsed: isStress
         ? 'Min 95% CVaR (Defensive Floor)'
-        : 'Max Sharpe (MVO + Turnover Penalty)',
+        : 'Mean-Variance Utility (MVO + Turnover Penalty)',
       portfolioExpectedReturn: stats.expectedReturn,
       portfolioExpectedVol: stats.expectedVol,
       portfolioCVaR95: stats.cvar95,
     });
 
-    wStatic = nextStatic;
-    wQuant = nextQuant;
-    wHybrid = nextHybrid;
+    // Drift held weights by month t realized returns to obtain pre-rebalance holdings for month t+1
+    wEq = driftWeights(equalWeights, realizedVec);
+    wStatic = driftWeights(nextStatic, realizedVec);
+    wQuant = driftWeights(nextQuant, realizedVec);
+    wHybrid = driftWeights(nextHybrid, realizedVec);
   }
 
   // Compute live current snapshot using ALL data through latest complete month
@@ -317,13 +385,16 @@ export function runWalkForwardAblation(
     liveHmm.filteredHistory,
     config.riskAversionDelta
   );
+  const liveCausalSens = computeCausalAssetSensitivities(marketData, lastIdx, 36);
   const allHistReturns = marketData.map((pt) => TICKERS.map((tk) => pt.returns[tk]));
   const liveViews = buildQualitativeViews(
     documents,
     marketData[lastIdx].date,
     livePrior.priorReturns,
     livePrior.priorCov,
-    config
+    config,
+    marketData[lastIdx].monthEndTradingDay,
+    liveCausalSens
   );
   const liveBl = computeBlackLittermanPosterior(
     livePrior.priorReturns,
@@ -334,23 +405,36 @@ export function runWalkForwardAblation(
   const liveIsStress =
     liveHmm.state.probabilities[2] >= config.stressThresholdProb ||
     liveHmm.state.dominantIndex === 2;
-  const liveQuantW = liveIsStress
-    ? solveStressCVaR(livePrior.priorReturns, livePrior.priorCov, allHistReturns, wQuant, config)
-    : solveMeanVarianceWithTurnover(livePrior.priorReturns, livePrior.priorCov, wQuant, config);
-  const liveHybridW = liveIsStress
-    ? solveStressCVaR(liveBl.posteriorReturns, liveBl.posteriorCov, allHistReturns, wHybrid, config)
-    : solveMeanVarianceWithTurnover(liveBl.posteriorReturns, liveBl.posteriorCov, wHybrid, config);
+  const liveQuantW = applyNoTradeBand(
+    wQuant,
+    liveIsStress
+      ? solveStressCVaR(livePrior.priorReturns, livePrior.priorCov, allHistReturns, wQuant, config)
+      : solveMeanVarianceWithTurnover(livePrior.priorReturns, livePrior.priorCov, wQuant, config),
+    config.rebalanceDeadband,
+    liveIsStress,
+    defensiveIndices,
+    config.stressDefensiveFloor
+  );
+  const liveHybridW = applyNoTradeBand(
+    wHybrid,
+    liveIsStress
+      ? solveStressCVaR(liveBl.posteriorReturns, liveBl.posteriorCov, allHistReturns, wHybrid, config)
+      : solveMeanVarianceWithTurnover(liveBl.posteriorReturns, liveBl.posteriorCov, wHybrid, config),
+    config.rebalanceDeadband,
+    liveIsStress,
+    defensiveIndices,
+    config.stressDefensiveFloor
+  );
   const liveStaticEst = weightedShrinkageCovariance(
     allHistReturns,
     new Array(allHistReturns.length).fill(1),
     12,
     0.25
   );
-  const liveStaticW = solveMeanVarianceWithTurnover(
-    liveStaticEst.mean,
-    liveStaticEst.cov,
+  const liveStaticW = applyNoTradeBand(
     wStatic,
-    config
+    solveMeanVarianceWithTurnover(liveStaticEst.mean, liveStaticEst.cov, wStatic, config),
+    config.rebalanceDeadband
   );
   const liveStats = portfolioRiskStats(
     liveHybridW,
@@ -373,7 +457,7 @@ export function runWalkForwardAblation(
     weightsStaticMVO: liveStaticW,
     objectiveUsed: liveIsStress
       ? 'Min 95% CVaR (Defensive Floor)'
-      : 'Max Sharpe (MVO + Turnover Penalty)',
+      : 'Mean-Variance Utility (MVO + Turnover Penalty)',
     portfolioExpectedReturn: liveStats.expectedReturn,
     portfolioExpectedVol: liveStats.expectedVol,
     portfolioCVaR95: liveStats.cvar95,
@@ -415,7 +499,7 @@ export function runWalkForwardAblation(
     computeStrategyMetrics(
       'full_hybrid',
       '4. Full Hybrid (HMM + Qual BL)',
-      'HMM regime prior fused with point-in-time FOMC + SEC MD&A views (lexicon-scored) + Omega shrinkage',
+      `HMM regime prior fused with point-in-time FOMC + SEC MD&A views (${documents[0]?.scorerMethod ?? 'qualitative'}) + Omega shrinkage`,
       retHybrid,
       turnHybrid,
       config.transactionCostBps,

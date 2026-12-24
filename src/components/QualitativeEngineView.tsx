@@ -500,23 +500,39 @@ export const QualitativeEngineView: React.FC<QualitativeEngineViewProps> = ({
 
                   <p className="mt-2 text-xs text-slate-600 leading-relaxed">{doc.excerpt}</p>
 
-                  <div className="mt-2.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-slate-500">
-                    <span className="font-medium text-slate-700">Cited evidence:</span>
-                    {doc.citedPhrases.map((phrase, i) => (
-                      <React.Fragment key={i}>
-                        <span className="italic text-slate-700">“{phrase}”</span>
-                        {i < doc.citedPhrases.length - 1 && <span aria-hidden="true">·</span>}
-                      </React.Fragment>
-                    ))}
-                    <span aria-hidden="true">·</span>
-                    <span className="font-mono">{doc.scorerMethod}</span>
-                  </div>
-                </article>
-              ))
-            )}
+                    <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-slate-500">
+                      <span className="font-medium text-slate-700">Cited evidence:</span>
+                      {doc.citedPhrases.map((phrase, i) => (
+                        <React.Fragment key={i}>
+                          <span className="italic text-slate-700">“{phrase}”</span>
+                          {i < doc.citedPhrases.length - 1 && <span aria-hidden="true">·</span>}
+                        </React.Fragment>
+                      ))}
+                      <span aria-hidden="true">·</span>
+                      <span className="font-mono text-slate-700">{doc.scorerMethod}</span>
+                      {doc.finbertProbs && (
+                        <>
+                          <span aria-hidden="true">·</span>
+                          <span className="font-mono tabular-nums text-slate-500">
+                            FinBERT P+ {(doc.finbertProbs.pos * 100).toFixed(0)}% / P− {(doc.finbertProbs.neg * 100).toFixed(0)}% / P0 {(doc.finbertProbs.neu * 100).toFixed(0)}% ({doc.finbertProbs.chunks}ch)
+                          </span>
+                        </>
+                      )}
+                      {doc.acceptanceDateTime && (
+                        <>
+                          <span aria-hidden="true">·</span>
+                          <span className="font-mono tabular-nums text-slate-500">
+                            EDGAR {doc.acceptanceDateTime.slice(0, 16).replace('T', ' ')}Z
+                          </span>
+                        </>
+                      )}
+                    </div>
+                  </article>
+                ))
+              )}
+            </div>
           </div>
-        </div>
-      </section>
-    </div>
-  );
-};
+        </section>
+      </div>
+    );
+  };
