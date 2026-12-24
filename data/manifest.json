@@ -1,0 +1,187 @@
+{
+  "generated_at_utc": "2026-12-24T18:34:46.974595+00:00",
+  "fetch_start": "2017-09-01",
+  "tickers": [
+    "AAPL",
+    "MSFT",
+    "NVDA",
+    "AMZN",
+    "JPM",
+    "UNH",
+    "XOM",
+    "CAT",
+    "PG",
+    "COST",
+    "SPY",
+    "TLT",
+    "GLD"
+  ],
+  "parquet_written": true,
+  "series": [
+    {
+      "symbol": "AAPL",
+      "source": "Yahoo Finance chart API (adjclose: dividend+split adjusted)",
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/AAPL",
+      "fetched_at_utc": "2026-12-24T18:34:28.551761+00:00",
+      "rows": 2341,
+      "start": "2017-09-01",
+      "end": "2026-12-24",
+      "sha256_of_cached_csv": "a94471d27626d8108d183065fc92d0214c97cd09fb42b6ce721ff7ecc71f3c89",
+      "cache_hit": false
+    },
+    {
+      "symbol": "MSFT",
+      "source": "Yahoo Finance chart API (adjclose: dividend+split adjusted)",
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/MSFT",
+      "fetched_at_utc": "2026-12-24T18:34:29.554046+00:00",
+      "rows": 2341,
+      "start": "2017-09-01",
+      "end": "2026-12-24",
+      "sha256_of_cached_csv": "ae0cf02cb99e43a75c4386b22e715d5b85aecc7fc21789b405c78a64cce8e072",
+      "cache_hit": false
+    },
+    {
+      "symbol": "NVDA",
+      "source": "Yahoo Finance chart API (adjclose: dividend+split adjusted)",
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/NVDA",
+      "fetched_at_utc": "2026-12-24T18:34:30.368343+00:00",
+      "rows": 2341,
+      "start": "2017-09-01",
+      "end": "2026-12-24",
+      "sha256_of_cached_csv": "25b25bea4407f2aa07da229bd62d48eb23ed48ce00c437e2d0270ee412a604ce",
+      "cache_hit": false
+    },
+    {
+      "symbol": "AMZN",
+      "source": "Yahoo Finance chart API (adjclose: dividend+split adjusted)",
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/AMZN",
+      "fetched_at_utc": "2026-12-24T18:34:31.074545+00:00",
+      "rows": 2341,
+      "start": "2017-09-01",
+      "end": "2026-12-24",
+      "sha256_of_cached_csv": "a57c153c705a6de78d685a18ce4691336dc7d272ae2e9e9da83ef3538f79b415",
+      "cache_hit": false
+    },
+    {
+      "symbol": "JPM",
+      "source": "Yahoo Finance chart API (adjclose: dividend+split adjusted)",
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/JPM",
+      "fetched_at_utc": "2026-12-24T18:34:31.972939+00:00",
+      "rows": 2341,
+      "start": "2017-09-01",
+      "end": "2026-12-24",
+      "sha256_of_cached_csv": "20098e60355ef1e4d31db100bdc157d37a98bf60976cb98cb2ba11b9e6af9c92",
+      "cache_hit": false
+    },
+    {
+      "symbol": "UNH",
+      "source": "Yahoo Finance chart API (adjclose: dividend+split adjusted)",
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/UNH",
+      "fetched_at_utc": "2026-12-24T18:34:33.033706+00:00",
+      "rows": 2341,
+      "start": "2017-09-01",
+      "end": "2026-12-24",
+      "sha256_of_cached_csv": "5c0684d18ea7eca7027a8b26e4f59a905dfc9596822f3f7b474a8d4a35506695",
+      "cache_hit": false
+    },
+    {
+      "symbol": "XOM",
+      "source": "Yahoo Finance chart API (adjclose: dividend+split adjusted)",
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/XOM",
+      "fetched_at_utc": "2026-12-24T18:34:34.276875+00:00",
+      "rows": 2341,
+      "start": "2017-09-01",
+      "end": "2026-12-24",
+      "sha256_of_cached_csv": "58dbc160f5d796aea0e250d865d736777851d9d3a6b240586daa2af53a0f3580",
+      "cache_hit": false
+    },
+    {
+      "symbol": "CAT",
+      "source": "Yahoo Finance chart API (adjclose: dividend+split adjusted)",
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/CAT",
+      "fetched_at_utc": "2026-12-24T18:34:35.127899+00:00",
+      "rows": 2341,
+      "start": "2017-09-01",
+      "end": "2026-12-24",
+      "sha256_of_cached_csv": "3a17c1c207c381bb9c362359d43e4d91e78ba6ca3b783c10e6703f4bf5893c85",
+      "cache_hit": false
+    },
+    {
+      "symbol": "PG",
+      "source": "Yahoo Finance chart API (adjclose: dividend+split adjusted)",
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/PG",
+      "fetched_at_utc": "2026-12-24T18:34:36.145756+00:00",
+      "rows": 2341,
+      "start": "2017-09-01",
+      "end": "2026-12-24",
+      "sha256_of_cached_csv": "75d9b3b64d590f929b0aed6fdaba17a86d21f0035ffbc828a719232a083346c4",
+      "cache_hit": false
+    },
+    {
+      "symbol": "COST",
+      "source": "Yahoo Finance chart API (adjclose: dividend+split adjusted)",
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/COST",
+      "fetched_at_utc": "2026-12-24T18:34:37.373384+00:00",
+      "rows": 2341,
+      "start": "2017-09-01",
+      "end": "2026-12-24",
+      "sha256_of_cached_csv": "8be8d4f48a807cbf8ec052f240b2876a3b12e188df48e743d30222b7d899b458",
+      "cache_hit": false
+    },
+    {
+      "symbol": "SPY",
+      "source": "Yahoo Finance chart API (adjclose: dividend+split adjusted)",
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/SPY",
+      "fetched_at_utc": "2026-12-24T18:34:38.568218+00:00",
+      "rows": 2341,
+      "start": "2017-09-01",
+      "end": "2026-12-24",
+      "sha256_of_cached_csv": "a72e01db9a6bcac0afc8ff096688b81493a68f8ebd32cb78074045a89f793e6e",
+      "cache_hit": false
+    },
+    {
+      "symbol": "TLT",
+      "source": "Yahoo Finance chart API (adjclose: dividend+split adjusted)",
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/TLT",
+      "fetched_at_utc": "2026-12-24T18:34:39.669833+00:00",
+      "rows": 2341,
+      "start": "2017-09-01",
+      "end": "2026-12-24",
+      "sha256_of_cached_csv": "ffc9dc230537dd3d0edad2c20043ea40a385564589f72323146b31216c83bf01",
+      "cache_hit": false
+    },
+    {
+      "symbol": "GLD",
+      "source": "Yahoo Finance chart API (adjclose: dividend+split adjusted)",
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/GLD",
+      "fetched_at_utc": "2026-12-24T18:34:40.678528+00:00",
+      "rows": 2341,
+      "start": "2017-09-01",
+      "end": "2026-12-24",
+      "sha256_of_cached_csv": "7126491543a3d5531d1f9a27386ed68405bbb71e91af3520cee8973efba4e5cb",
+      "cache_hit": false
+    },
+    {
+      "symbol": "^VIX",
+      "source": "Yahoo Finance chart API (adjclose: dividend+split adjusted)",
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/^VIX",
+      "fetched_at_utc": "2026-12-24T18:34:41.544981+00:00",
+      "rows": 2344,
+      "start": "2017-09-01",
+      "end": "2026-12-24",
+      "sha256_of_cached_csv": "6fb72a60c6752930357cae5512a50abb239f5b1396246a0e617b80879710af0c",
+      "cache_hit": false
+    },
+    {
+      "symbol": "T10Y2Y",
+      "source": "U.S. Treasury daily par yield curve (10 Yr - 2 Yr; FRED T10Y2Y equivalent)",
+      "url": "https://home.treasury.gov/resource-center/data-chart-center/interest-rates",
+      "fetched_at_utc": "2026-12-24T18:34:46.856524+00:00",
+      "rows": 2326,
+      "start": "2017-09-01",
+      "end": "2026-12-23",
+      "sha256_of_cached_csv": "8fc19237fd334f62513726b6bd4020cc572d9590e50be0aeeb53f408aba8a032",
+      "cache_hit": false
+    }
+  ]
+}
