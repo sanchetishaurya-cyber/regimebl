@@ -1,0 +1,12 @@
+# RegimeBL real-data pipeline (python/)
+# No paid APIs or API keys required.
+pandas>=2.0
+numpy>=1.24
+# Optional but preferred: dividend/split-adjusted closes.
+# If absent, fetch_prices.py falls back to Stooq public CSV automatically.
+yfinance>=0.2.40
+# Optional: enables data/*.parquet alongside CSV/JSON.
+pyarrow>=14.0,<16  # <16 keeps numpy 1.26 compat
+# Qualitative corpus (python/fetch_qualitative.py): FOMC + SEC EDGAR MD&A
+requests>=2.31
+beautifulsoup4>=4.12

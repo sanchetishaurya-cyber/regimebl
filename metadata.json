@@ -1,0 +1,6 @@
+{
+  "name": "RegimeBL — Regime-Conditional Black-Litterman Workbench",
+  "description": "Quantitative portfolio architecture fusing a 3-state walk-forward Gaussian HMM with qualitative FOMC, SEC MD&A, and analyst views via disagreement-weighted Black-Litterman optimization and 4-way ablation backtesting.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
