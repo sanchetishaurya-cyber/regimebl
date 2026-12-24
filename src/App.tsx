@@ -31,13 +31,13 @@ const NAV_ITEMS: Array<{
   { id: 'hmm', label: 'Layer 1 · HMM Regimes', breadcrumb: 'Layer 1 / HMM Regime Engine', icon: Activity },
   { id: 'qualitative', label: 'Layer 2 · Qual NLP & Ω', breadcrumb: 'Layer 2 / Qualitative View Engine', icon: FileText },
   { id: 'optimizer', label: 'Layer 3 · BL Optimizer', breadcrumb: 'Layer 3 / BL & CVaR Optimizer', icon: SlidersHorizontal },
-  { id: 'pipeline', label: 'Python Pipeline & Plan', breadcrumb: 'Python Pipeline & 17-Day Plan', icon: Layers },
+  { id: 'pipeline', label: 'Pipeline & Audit', breadcrumb: 'Reproducibility & Audit Ledger', icon: Layers },
 ];
 
 // v3: default corpus is now the Local FinBERT-scored FOMC/EDGAR corpus with fixed MD&A extraction;
 // older v1/v2 caches must not override it.
 const DOCS_STORAGE_KEY = 'regimebl_custom_docs_v3';
-const SCHEDULE_STORAGE_KEY = 'regimebl_schedule_v1';
+const SCHEDULE_STORAGE_KEY = 'regimebl_schedule_v2';
 
 export default function App() {
   const [activeSection, setActiveSection] = useState<WorkspaceSection>('ablation');

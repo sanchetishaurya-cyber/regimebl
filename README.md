@@ -2,7 +2,20 @@
 
 An interactive TypeScript/React quantitative research workbench and reproducible Python data/NLP pipeline that tests whether point-in-time macroeconomic (FOMC) and corporate leadership (SEC 10-K/10-Q MD&A) language improves a strictly causal regime-conditional Black-Litterman portfolio — and reports the honest empirical result.
 
+- **Interactive Static Demo (GitHub Pages):** https://sanchetishaurya-cyber.github.io/regimebl/ *(deployed via `.github/workflows/deploy-pages.yml`; runs 100% client-side with zero API keys)*
+- **License:** [MIT License](LICENSE) · **NLP Model Attribution:** [`ProsusAI/finbert`](https://huggingface.co/ProsusAI/finbert) (Apache 2.0; Dogu Araci, *FinBERT: Financial Sentiment Analysis with Pre-trained Language Models*, 2019)
+
 > **Educational Research Prototype Only:** Built for the *AI in Finance: Investing & Financial Decisions* hackathon (deadline 10 Jan 2027). This project is **not investment advice**, uses only public data, uses no personal financial information, and makes no return guarantees.
+
+---
+
+## Screenshots
+
+| Walk-Forward Ablation & Honest Rigor Summary | Layer 1 · Causal HMM Regimes & Priors |
+|---|---|
+| ![Walk-Forward Ablation Dashboard](docs/screenshots/01-ablation.png) | ![Layer 1 HMM Regimes](docs/screenshots/02-hmm-regimes.png) |
+| **Layer 2 · Point-in-Time FinBERT Views & Ω Shrinkage** | **Layer 3 · Black-Litterman Posterior & CVaR Optimizer** |
+| ![Layer 2 Qualitative FinBERT & Omega](docs/screenshots/03-qualitative-finbert.png) | ![Layer 3 BL & CVaR Optimizer](docs/screenshots/04-optimizer.png) |
 
 ---
 
@@ -16,7 +29,7 @@ An interactive TypeScript/React quantitative research workbench and reproducible
 
 2. **Layer 2 — Point-in-Time Qualitative View Engine (`src/quant/qualitative.ts`, `python/fetch_qualitative.py`)**
    - Ingests every FOMC statement (`64` statements, `0` failures) from `federalreserve.gov` and every Form 10-K/10-Q MD&A (`318` filings, `0` failures; 31–32 per equity, `0/318` Table-of-Contents hits) from SEC EDGAR across `2019-01-01..2026-11-30`.
-   - Scored locally with free, open-source **FinBERT (`ProsusAI/finbert`, Apache 2.0)** on CPU-only PyTorch (zero paid APIs, zero API keys), with a fixed Loughran-McDonald-style lexicon fallback (`--scorer lexicon`) and an optional browser-side Gemini structured JSON extractor (only if `GEMINI_API_KEY` is configured).
+   - Scored locally with free, open-source **FinBERT (`ProsusAI/finbert`, Apache 2.0, Araci 2019)** on CPU-only PyTorch (zero paid APIs, zero API keys), with a fixed Loughran-McDonald-style lexicon fallback (`--scorer lexicon`) and an optional local Express Gemini structured JSON extractor (`server.ts`, `gemini-2.5-flash`, only when `GEMINI_API_KEY` is set locally).
    - Strict point-in-time filtering: only documents with `filingDate <= monthEndTradingDay` and SEC EDGAR `acceptanceDateTime` strictly before `16:00 America/New_York` on the month-end close day enter month $t$ weights.
    - Maps causally expanding-demeaned, age-decayed tone (including age-decayed macro context) into Black-Litterman view returns $Q$ (`viewAlphaScale = ±3.0%` p.a. single-stock, `±2.5%` macro) and maps cross-stream disagreement + modal hedging + inverse confidence into view uncertainty $\Omega_{ii}$ above the canonical He-Litterman baseline $\tau P_i \Sigma_k P_i^T$, shrinking the posterior automatically back toward $\Pi_k$ when signals conflict.
 

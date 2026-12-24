@@ -59,7 +59,7 @@ OUT_JSON = ROOT / "data" / "qualitative_corpus.json"
 SRC_JSON = ROOT / "src" / "data" / "qualitativeCorpus.json"
 START, END = "2019-01-01", "2026-11-30"
 TICKERS = ["AAPL", "MSFT", "NVDA", "AMZN", "JPM", "UNH", "XOM", "CAT", "PG", "COST"]
-UA = {"User-Agent": "RegimeBL hackathon research sanchetishaurya@gmail.com",
+UA = {"User-Agent": "RegimeBL research contact via github.com/sanchetishaurya-cyber/regimebl",
       "Accept-Encoding": "gzip, deflate"}
 FINBERT_MODEL_ID = "ProsusAI/finbert"
 _last_req = [0.0]

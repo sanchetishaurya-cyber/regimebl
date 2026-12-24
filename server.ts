@@ -3,7 +3,7 @@ import express from 'express';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { GoogleGenAI } from '@google/genai';
+import { GoogleGenAI, Type } from '@google/genai';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -15,20 +15,22 @@ const ALLOWED_STREAMS = new Set(['Macro', 'Leadership', 'Analyst']);
 const ALLOWED_TICKERS = new Set([
   'MACRO', 'AAPL', 'MSFT', 'NVDA', 'AMZN', 'JPM', 'UNH', 'XOM', 'CAT', 'PG', 'COST', 'SPY', 'TLT', 'GLD',
 ]);
+const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
 
 function createGeminiClient() {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') {
     return null;
   }
-  return new GoogleGenAI({
-    apiKey,
-    httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
-  });
+  return new GoogleGenAI({ apiKey });
 }
 
 app.get('/api/health', (_req, res) => {
-  res.json({ ok: true, geminiConfigured: Boolean(process.env.GEMINI_API_KEY && process.env.GEMINI_API_KEY !== 'MY_GEMINI_API_KEY') });
+  res.json({
+    ok: true,
+    model: GEMINI_MODEL,
+    geminiConfigured: Boolean(process.env.GEMINI_API_KEY && process.env.GEMINI_API_KEY !== 'MY_GEMINI_API_KEY'),
+  });
 });
 
 app.post('/api/qualitative/extract', async (req, res) => {
@@ -49,7 +51,7 @@ app.post('/api/qualitative/extract', async (req, res) => {
     const ai = createGeminiClient();
     if (!ai) {
       res.status(503).json({
-        error: 'Gemini API key is not configured in Settings > Secrets. You can still run the deterministic Loughran-McDonald Lexicon scorer.',
+        error: 'GEMINI_API_KEY is not configured in .env.local. You can still run the deterministic Loughran-McDonald Lexicon Fallback (and the 382-doc corpus is already pre-scored with local ProsusAI/finbert).',
       });
       return;
     }
@@ -68,36 +70,32 @@ app.post('/api/qualitative/extract', async (req, res) => {
 
     const prompt = `Stream: ${stream}\nTarget Ticker/Scope: ${ticker}\nSource: ${source}\n\nDocument Excerpt:\n"""\n${text}\n"""`;
 
-    const interaction = await ai.interactions.create({
-      model: 'gemini-helium',
-      input: prompt,
-      system_instruction: systemInstruction,
-      generation_config: {
+    const response = await ai.models.generateContent({
+      model: GEMINI_MODEL,
+      contents: prompt,
+      config: {
+        systemInstruction,
         seed: 42,
-      },
-      store: false,
-      response_format: {
-        type: 'text',
-        mime_type: 'application/json',
-        schema: {
-          type: 'object',
+        responseMimeType: 'application/json',
+        responseSchema: {
+          type: Type.OBJECT,
           properties: {
-            headline: { type: 'string' },
-            sentimentScore: { type: 'number' },
-            confidence: { type: 'number' },
-            hedgingIndex: { type: 'number' },
+            headline: { type: Type.STRING },
+            sentimentScore: { type: Type.NUMBER },
+            confidence: { type: Type.NUMBER },
+            hedgingIndex: { type: Type.NUMBER },
             citedPhrases: {
-              type: 'array',
-              items: { type: 'string' },
+              type: Type.ARRAY,
+              items: { type: Type.STRING },
             },
-            rationale: { type: 'string' },
+            rationale: { type: Type.STRING },
           },
           required: ['headline', 'sentimentScore', 'confidence', 'hedgingIndex', 'citedPhrases', 'rationale'],
         },
       },
     });
 
-    const rawText = interaction.output_text?.trim();
+    const rawText = response.text?.trim();
     if (!rawText) {
       res.status(502).json({ error: 'Model returned an empty extraction response. Please retry.' });
       return;

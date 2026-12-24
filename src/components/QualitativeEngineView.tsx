@@ -109,6 +109,13 @@ export const QualitativeEngineView: React.FC<QualitativeEngineViewProps> = ({
           source: source.trim() || 'Public Filing',
         }),
       });
+      const contentType = resp.headers.get('content-type') || '';
+      if (!contentType.includes('application/json')) {
+        setExtractError(
+          'Live LLM extraction requires running the local Express server (bun run dev) with GEMINI_API_KEY set. On this static demo, click "Score with Lexicon Fallback" — the 382-document corpus is already pre-scored with local ProsusAI/finbert.'
+        );
+        return;
+      }
       const data = await resp.json();
       if (!resp.ok) {
         setExtractError(data.error || 'Structured extraction failed.');
@@ -133,7 +140,9 @@ export const QualitativeEngineView: React.FC<QualitativeEngineViewProps> = ({
       onAddDocument(newDoc);
       setLastRationale(data.rationale || 'Structured JSON extracted and injected into Black-Litterman (P, Q, Ω).');
     } catch {
-      setExtractError('Network error calling /api/qualitative/extract. Use the Lexicon Fallback or retry.');
+      setExtractError(
+        'Live LLM extraction requires the local Express server (bun run dev) + GEMINI_API_KEY. Use "Score with Lexicon Fallback" in static/offline mode.'
+      );
     } finally {
       setIsExtracting(false);
     }
@@ -406,6 +415,9 @@ export const QualitativeEngineView: React.FC<QualitativeEngineViewProps> = ({
               Score with Lexicon Fallback
             </button>
           </div>
+          <p className="text-[11px] text-slate-500">
+            Note: Live LLM extraction requires the local server (<code className="font-mono">bun run dev</code>) + <code className="font-mono">GEMINI_API_KEY</code>. The Lexicon Fallback and 382-doc <code className="font-mono">ProsusAI/finbert</code> corpus run 100% statically in the browser.
+          </p>
         </div>
 
         {/* Point-in-Time Document Corpus */}
